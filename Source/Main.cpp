@@ -53,8 +53,8 @@ namespace flowermachine
 
         void shutdown() override
         {
-            // The Settings window is owned by the modal manager, not by us, and JUCE would
-            // delete it after this function has freed the engine it points at.
+            // The Settings window belongs to nobody in the list below, and it points at the
+            // engine: it has to go before any of them.
             SettingsComponent::closeIfOpen();
 
             // Reverse order of construction: the window uses the controller, the

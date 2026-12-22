@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 
 #include <memory>
+#include <vector>
 
 namespace flowermachine
 {
@@ -10,7 +11,8 @@ namespace flowermachine
 
             FlowerPreset { schemaVersion, name }
               Page { name }
-                Cart { cell, title, path, relPath, colour?, gainDb?, loop? }
+                Cart { cell, title, path, relPath, colour?, gainDb?, loop?,
+                       brake?, startSec?, endSec?, cues? }
 
         saved as XML with the .fmpreset extension. Only assigned carts have a node.
         Message thread only. Listeners attach to getState().
@@ -52,7 +54,14 @@ namespace flowermachine
             file that does not exist - that cart is *missing*. */
         static juce::File resolveFile (const juce::ValueTree& cart, const juce::File& presetFile);
 
-        /** Writes path and relPath; the title follows the file name unless kept. */
+        /** The cue points of a cart, in seconds: ascending, none negative, at most MAX_CUES
+            whatever the file says. */
+        static std::vector<double> cuesOf (const juce::ValueTree& cart);
+        static void setCues (juce::ValueTree cart, std::vector<double> cues);
+
+        /** Writes path and relPath; the title follows the file name unless kept. A different
+            file under a title that is not kept is a new sound on the pad, so the trim and the
+            cue points of the old one go. */
         static void setCartFile (juce::ValueTree cart, const juce::File& file, const juce::File& presetFile, bool keepTitle);
 
         //==============================================================================

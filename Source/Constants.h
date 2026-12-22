@@ -18,11 +18,25 @@ namespace flowermachine
     // Ramp applied to every start, restart and stop. An implementation detail, not a feature.
     inline constexpr double DECLICK_MS  = 5.0;
 
+    // How long a pad with Brake on takes to run down once its Stop is pressed.
+    inline constexpr double BRAKE_SECONDS = 1.0;
+
+    // Marks a pad can carry on its timeline, and the shortest stretch it can be trimmed to.
+    inline constexpr int    MAX_CUES           = 8;
+    inline constexpr double MIN_REGION_SECONDS = 0.02;
+
     inline constexpr float CART_GAIN_DB_MIN = -24.0f;
     inline constexpr float CART_GAIN_DB_MAX =  18.0f;
 
     // Longest file a cart accepts: a sanity cap so a stray 3-hour recording cannot eat the RAM.
     inline constexpr int MAX_CART_MINUTES = 30;
+
+    // No recording is made faster than this. A header that claims more is damaged, and taking
+    // it at its word would ask the resampler for a filter of gigabytes.
+    inline constexpr double MAX_SOURCE_SAMPLE_RATE = 768000.0;
+
+    // One waveform point per this many frames, worked out as the file is decoded.
+    inline constexpr int PEAK_BLOCK_FRAMES = 256;
 
     inline constexpr int COMMAND_FIFO_SIZE = 256;
     inline constexpr int UI_REFRESH_HZ     = 30;
@@ -46,6 +60,12 @@ namespace flowermachine
     inline constexpr int WINDOW_MIN_H     = 540;
 
     inline constexpr int PRESET_SCHEMA_VERSION = 1;
+
+    // The timeline window: the size it first opens at, and the smallest it can be made.
+    inline constexpr int TIMELINE_DEFAULT_W = 860;
+    inline constexpr int TIMELINE_DEFAULT_H = 340;
+    inline constexpr int TIMELINE_MIN_W     = 620;
+    inline constexpr int TIMELINE_MIN_H     = 270;
 
     // Settings -> Test tone: a generated burst, no file involved.
     inline constexpr double TEST_TONE_HZ      = 440.0;

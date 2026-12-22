@@ -11,7 +11,15 @@ CartGrid::CartGrid (Controller& controllerToUse, const CartEngine& engine, juce:
     : controller (controllerToUse)
 {
     for (int i = 0; i < CARTS_PER_PAGE; ++i)
-        addAndMakeVisible (cells.add (new CartButton (i, controller, engine, settings)));
+    {
+        auto* cellButton = cells.add (new CartButton (i, controller, engine, settings));
+        addAndMakeVisible (cellButton);
+        cellButton->onTimelineRequested = [this] (int cartId)
+        {
+            if (onTimelineRequested != nullptr)
+                onTimelineRequested (cartId);
+        };
+    }
 
     startTimerHz (UI_REFRESH_HZ);
 }

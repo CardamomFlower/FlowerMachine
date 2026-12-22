@@ -12,9 +12,9 @@
 namespace flowerinstall
 {
     inline constexpr const char* APP_NAME       = "FlowerMachine";
-    inline constexpr const char* APP_VERSION    = "0.5.0";   // must match FlowerMachine.jucer
+    inline constexpr const char* APP_VERSION    = "0.6.0";   // must match FlowerMachine.jucer
     inline constexpr const char* PUBLISHER      = "CardamomFlower";
-    inline constexpr const char* WEBSITE        = "https://github.com/CardamomFlower/Flower";
+    inline constexpr const char* WEBSITE        = "https://github.com/CardamomFlower/FlowerMachine";
 
     inline constexpr const char* EXE_NAME       = "FlowerMachine.exe";
     inline constexpr const char* UNINSTALL_EXE  = "Uninstall FlowerMachine.exe";

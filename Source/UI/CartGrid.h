@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 
+#include <functional>
+
 #include "../Control/Controller.h"
 #include "../Engine/CartEngine.h"
 #include "CartButton.h"
@@ -24,8 +26,9 @@ namespace flowermachine
         ~CartGrid() override;
 
         void setPage (int page);
-        int getPage() const noexcept { return page; }
         void setEditMode (bool shouldEdit);
+
+        std::function<void (int cartId)> onTimelineRequested;   // from a pad's menu
 
         void resized() override;
         void paintOverChildren (juce::Graphics&) override;

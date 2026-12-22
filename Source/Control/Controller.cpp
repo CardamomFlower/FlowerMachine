@@ -214,12 +214,12 @@ void Controller::assignFile (int cartId, const juce::File& file)
 
     if (cart.isValid())
     {
-        const bool samePath = cart[ids::path].toString() == file.getFullPathName();
+        const bool sameFile = statuses[(size_t) cartId].file == file;
         Preset::setCartFile (cart, file, presetFile, false);
 
-        // Writing a property its identical value sends no change message, so re-picking
-        // the file a cart already names would otherwise do nothing at all.
-        if (samePath)
+        // The listener loads a cart when it comes to point at a different file, so re-picking
+        // the file a cart already plays would otherwise do nothing at all.
+        if (sameFile)
             reloadCart (cartId);
     }
 }
@@ -231,12 +231,12 @@ void Controller::relocateFile (int cartId, const juce::File& file)
 
     if (auto cart = cartTree (cartId); cart.isValid())
     {
-        const bool samePath = cart[ids::path].toString() == file.getFullPathName();
+        const bool sameFile = statuses[(size_t) cartId].file == file;
         Preset::setCartFile (cart, file, presetFile, true);
 
         // The usual Relocate: a share came back, or the file was repaired in place under
         // the same name. Nothing changed in the model, so the reload has to be explicit.
-        if (samePath)
+        if (sameFile)
             reloadCart (cartId);
     }
 }
@@ -326,10 +326,52 @@ void Controller::setLoop (int cartId, bool shouldLoop)
         cart.setProperty (ids::loop, shouldLoop, nullptr);
 }
 
+void Controller::setBrake (int cartId, bool shouldBrake)
+{
+    if (auto cart = cartTree (cartId); cart.isValid())
+    {
+        if (shouldBrake)
+            cart.setProperty (ids::brake, true, nullptr);
+        else
+            cart.removeProperty (ids::brake, nullptr);
+    }
+}
+
+void Controller::setRegion (int cartId, double startSeconds, double endSeconds)
+{
+    auto cart = cartTree (cartId);
+
+    if (! cart.isValid())
+        return;
+
+    // An end that is the file's own is not written down, so an untrimmed pad stays free of it.
+    const auto write = [&cart] (const juce::Identifier& property, double seconds)
+    {
+        if (seconds > 0.0)
+            cart.setProperty (property, seconds, nullptr);
+        else
+            cart.removeProperty (property, nullptr);
+    };
+
+    write (ids::startSec, startSeconds);
+    write (ids::endSec, endSeconds);
+}
+
+void Controller::setCues (int cartId, std::vector<double> cues)
+{
+    if (auto cart = cartTree (cartId); cart.isValid())
+        Preset::setCues (cart, std::move (cues));
+}
+
+SamplePtr Controller::getSample (int cartId) const
+{
+    return isValidCart (cartId) ? resident[(size_t) cartId] : SamplePtr();
+}
+
 //==============================================================================
 // Playback
 
-bool Controller::triggerInternal (int cartId, bool ignoreLoop)
+bool Controller::triggerInternal (int cartId, bool ignoreLoop, double fromSeconds)
 {
     // Nothing drains the FIFO while no device is open; queueing here would fire every
     // ignored click at once the moment the operator picks a device in Settings.
@@ -339,7 +381,7 @@ bool Controller::triggerInternal (int cartId, bool ignoreLoop)
     if (! isValidCart (cartId) || statuses[(size_t) cartId].state != CartState::ready)
         return false;
 
-    return engine.getCartEngine().push ({ Command::Type::play, (juce::uint16) cartId, ignoreLoop });
+    return engine.getCartEngine().push ({ Command::Type::play, (juce::uint16) cartId, ignoreLoop, 0, fromSeconds });
 }
 
 bool Controller::canPlay() const
@@ -356,6 +398,17 @@ void Controller::trigger (int cartId)
         cancelSequence();
 
     triggerInternal (cartId, false);
+}
+
+void Controller::triggerFrom (int cartId, double seconds)
+{
+    const auto& status = getStatus (cartId);
+
+    if (status.state != CartState::ready || seconds < 0.0 || seconds >= status.getRegion().end)
+        return;
+
+    cancelSequence();
+    triggerInternal (cartId, false, seconds);
 }
 
 void Controller::stop (int cartId)
@@ -666,6 +719,10 @@ void Controller::valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree
             return;
 
         const int cartId = cartIdOf (page, cell);
+
+        // Cut, not braked: the pad has gone from the board, and nothing on it could stop a
+        // sound still running down.
+        engine.getCartEngine().setBrake (cartId, false);
         stop (cartId);
         dropCart (cartId);
         notify (cartId);
@@ -679,7 +736,7 @@ void Controller::timerCallback()
 {
     advanceSequence();
 
-    // Once every queued move has been applied on the audio thread, gain and loop are written
+    // Once every queued move has been applied on the audio thread, the settings are written
     // again from the status table: anything held back meanwhile (writeEngineSettings) lands now.
     auto& cartEngine = engine.getCartEngine();
 
@@ -754,9 +811,9 @@ void Controller::handleDeviceChanged()
             // Re-decode only what is actually at the wrong rate. `sampleRate` carries the
             // rate a load was REQUESTED at, so a cart still decoding counts too.
             //
-            // No flushAll here: the device manager broadcasts on every endpoint change
+            // Nothing is stopped here: the device manager broadcasts on every endpoint change
             // (a headset connecting, a default device switching), not only on a restart,
-            // and a blanket flush would cut a live bed dead. A real restart has already
+            // and silencing the engine would cut a live bed dead. A real restart has already
             // gone through CartEngine::prepare, which retires every voice.
             const bool wrongRate = (status.state == CartState::ready || status.state == CartState::loading)
                                 && status.sampleRate > 0.0
@@ -856,7 +913,7 @@ void Controller::followLayoutChange (const Command& change, bool delivered)
     renumber (statuses, change);
     renumber (resident, change);
 
-    // Queued, the command moves every voice and every cart's gain and loop flag on the audio
+    // Queued, the command moves every voice and every cart's settings on the audio
     // thread in one step (see CartEngine::followLayoutChange). Not queued - no device - the
     // settings are written from here.
     for (int cartId = 0; cartId < MAX_CARTS; ++cartId)
@@ -898,6 +955,10 @@ void Controller::syncCartFromModel (int cartId, const juce::ValueTree& cart, boo
     status.gainDb = juce::jlimit (CART_GAIN_DB_MIN, CART_GAIN_DB_MAX,
                                   (float) (double) cart.getProperty (ids::gainDb, 0.0));
     status.loop = (bool) cart.getProperty (ids::loop, false);
+    status.brake = (bool) cart.getProperty (ids::brake, false);
+    status.regionStart = (double) cart.getProperty (ids::startSec, 0.0);
+    status.regionEnd = (double) cart.getProperty (ids::endSec, 0.0);
+    status.cues = Preset::cuesOf (cart);
 
     writeEngineSettings (cartId);
 }
@@ -905,7 +966,7 @@ void Controller::syncCartFromModel (int cartId, const juce::ValueTree& cart, boo
 void Controller::writeEngineSettings (int cartId)
 {
     // While a queued move has yet to be applied, the audio thread is about to carry every cart's
-    // gain and loop flag to its new id, and a value written now would be carried to the wrong
+    // settings to its new id, and a value written now would be carried to the wrong
     // cart. The timer writes them all from the status table once the move has landed.
     if (layoutChangesSynced != layoutChangesQueued)
         return;
@@ -913,6 +974,8 @@ void Controller::writeEngineSettings (int cartId)
     auto& cartEngine = engine.getCartEngine();
     cartEngine.setGainDb (cartId, statuses[(size_t) cartId].gainDb);
     cartEngine.setLoop (cartId, statuses[(size_t) cartId].loop);
+    cartEngine.setBrake (cartId, statuses[(size_t) cartId].brake);
+    cartEngine.setRegion (cartId, statuses[(size_t) cartId].regionStart, statuses[(size_t) cartId].regionEnd);
 }
 
 void Controller::loadCart (int cartId)
@@ -962,6 +1025,10 @@ void Controller::loadCart (int cartId)
         notify (cartId);
         return;
     }
+
+    // The engine lets go of the old audio now, not when the new arrives: a voice still playing it
+    // finishes with the trim it has, whatever is set on the pad in the meantime.
+    engine.getCartEngine().unload (cartId);
 
     status.state = CartState::loading;
     notify (cartId);

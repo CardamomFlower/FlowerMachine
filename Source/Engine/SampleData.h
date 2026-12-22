@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 
 #include <memory>
+#include <vector>
 
 namespace flowermachine
 {
@@ -16,6 +17,12 @@ namespace flowermachine
         juce::AudioBuffer<float> audio;
         double sampleRate = 0.0;            // the rate `audio` is at
         juce::int64 lengthFrames = 0;
+
+        /*  The outline of the sound, one point per PEAK_BLOCK_FRAMES frames and both channels
+            together, so a long file can be drawn without walking through all of it.
+        */
+        struct Peak { float low = 0.0f, high = 0.0f; };
+        std::vector<Peak> peaks;
 
         // metadata for the UI
         juce::String sourcePath;

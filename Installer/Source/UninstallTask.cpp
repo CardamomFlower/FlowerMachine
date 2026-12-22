@@ -1,5 +1,7 @@
 #include "UninstallTask.h"
 
+#include <algorithm>
+
 #include "InstallerConstants.h"
 #include "RegistryEntries.h"
 #include "Shortcuts.h"
@@ -32,6 +34,32 @@ namespace
         }
 
         return true;
+    }
+
+    /** Deletes the presets and nothing else. The folder they are in was made by the program but
+        belongs to the operator, who may well keep the audio next to them: it goes only if
+        nothing is left in it.
+        @returns what to say about anything left behind */
+    juce::String removePresets (const juce::File& presets)
+    {
+        const auto folder = presets.getParentDirectory();
+
+        for (const auto& preset : folder.findChildFiles (juce::File::findFiles, true, juce::String ("*") + PRESET_EXTENSION,
+                                                         juce::File::FollowSymlinks::no))
+            preset.deleteFile();
+
+        // Folders next, the innermost first. This call removes an empty one and nothing else.
+        auto folders = folder.findChildFiles (juce::File::findDirectories, true, "*", juce::File::FollowSymlinks::no);
+        std::sort (folders.begin(), folders.end(), [] (const juce::File& a, const juce::File& b)
+                                                   { return a.getFullPathName().length() > b.getFullPathName().length(); });
+
+        for (const auto& child : folders)
+            child.deleteFile();
+
+        folder.deleteFile();
+
+        return folder.exists() ? " YOUR OTHER FILES IN " + folder.getFullPathName().toUpperCase() + " WERE LEFT ALONE."
+                               : juce::String();
     }
 
     void removeShortcut (const juce::File& folder)
@@ -86,7 +114,11 @@ void UninstallTask::leaveJanitorBehind (const juce::File& imageToDelete)
     const auto batch = juce::File::getSpecialLocation (juce::File::tempDirectory)
                            .getChildFile ("flowermachine-cleanup.cmd");
 
-    const auto target = imageToDelete.getFullPathName();
+    // By name alone, next to the batch file: cmd reads the file in the console's own code
+    // page, so a path written out in full is lost as soon as the user name has an accent or a
+    // percent sign in it. %~dp0 is the folder the batch file is in, whatever it is called.
+    jassert (imageToDelete.getParentDirectory() == batch.getParentDirectory());
+    const auto target = "%~dp0" + imageToDelete.getFileName();
 
     juce::String script;
     script << "@echo off\r\n"
@@ -104,8 +136,11 @@ void UninstallTask::leaveJanitorBehind (const juce::File& imageToDelete)
     const auto cmd = juce::File::getSpecialLocation (juce::File::windowsSystemDirectory)
                          .getChildFile ("cmd.exe");
 
+    // By name here too: cmd drops the quotes around a path that has an ampersand in it.
+    batch.getParentDirectory().setAsCurrentWorkingDirectory();
+
     juce::ChildProcess sweeper;
-    sweeper.start (juce::StringArray { cmd.getFullPathName(), "/c", batch.getFullPathName() }, 0);
+    sweeper.start (juce::StringArray { cmd.getFullPathName(), "/c", ".\\" + batch.getFileName() }, 0);
 }
 
 void UninstallTask::run()
@@ -167,12 +202,17 @@ void UninstallTask::run()
 
     if (folder.exists())
     {
-        // Leave the Settings entry alone so it can be run again.
-        fail ("Some files in " + folder.getFullPathName() + " could not be removed.");
-
+        // The entry in Windows Settings stays, so that this can be run again - which takes the
+        // uninstaller being back where the entry says it is.
         if (asideImage != juce::File())
-            leaveJanitorBehind (asideImage);
+        {
+            self.getParentDirectory().createDirectory();
 
+            if (! asideImage.moveFileTo (self))
+                leaveJanitorBehind (asideImage);
+        }
+
+        fail ("Some files in " + folder.getFullPathName() + " could not be removed. Close whatever is using them and try again.");
         return;
     }
 
@@ -205,7 +245,7 @@ void UninstallTask::run()
         if (inCloud)
             note = " YOUR PRESETS WERE LEFT IN " + presets.getFullPathName().toUpperCase() + " (CLOUD FOLDER).";
         else
-            presets.getParentDirectory().deleteRecursively();
+            note = removePresets (presets);
     }
     else
     {

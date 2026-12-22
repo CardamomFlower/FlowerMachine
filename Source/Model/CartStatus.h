@@ -2,6 +2,10 @@
 
 #include <JuceHeader.h>
 
+#include <vector>
+
+#include "../Engine/PlayRegion.h"
+
 namespace flowermachine
 {
     /*  empty     no cart here
@@ -26,9 +30,16 @@ namespace flowermachine
         juce::String error;             // what went wrong, for missing / error
         float gainDb = 0.0f;
         bool loop = false;
+        bool brake = false;             // Stop runs the pad down instead of cutting it
+        double regionStart = 0.0;       // as the preset has them; see PlayRegion::of
+        double regionEnd = 0.0;
+        std::vector<double> cues;       // seconds from the beginning of the file, ascending
         double durationSeconds = 0.0;   // valid once ready
         double sampleRate = 0.0;        // rate the ready data was decoded at
 
         bool isAssigned() const noexcept { return state != CartState::empty; }
+
+        /** What the pad plays of its file. Only meaningful once ready. */
+        PlayRegion getRegion() const noexcept { return PlayRegion::of (regionStart, regionEnd, durationSeconds); }
     };
 }

@@ -5,12 +5,12 @@ you click it.
 
 ![The main window](assets/screenshot.png)
 
-Sixty-four pads to a page, up to sixteen pages, switched with tabs.
-Click a pad and it plays. Click it again and it starts over. Starting a pad
-stops whatever else was playing, so one sound follows another cleanly - except
-for a pad set to **Loop**, which keeps running underneath until you stop it
-yourself or hit **STOP ALL**. A whole row or column can be played in order from
-one right-click, for a run of stings or a bed of adverts.
+Sixty-four pads to a page, up to sixteen pages, switched with tabs. Click a pad
+and it plays. Click it again and it starts over. Starting a pad stops whatever
+else was playing, so one sound follows another cleanly - except for a pad set
+to **Loop**, which keeps running underneath until you stop it yourself or hit
+**STOP ALL** (or Esc). A whole row or column can be played in order from one
+right-click, for a run of stings or a bed of adverts.
 
 Useful anywhere a sound has to land on cue and not a second later: a radio show,
 a podcast, a theatre, a stream, a live set, a rehearsal room.
@@ -90,11 +90,33 @@ leaves the rest running. Only one sequence runs at a time.
 
 ![A pad playing, and the pad menu](assets/cart-menu.png)
 
+## The timeline
+
+**Timeline...** in a pad's menu opens its sound in a window of its own. The
+board and **STOP ALL** keep working while it is open, and every change is heard
+as you make it. The audio file itself is never touched: the settings are kept in
+the preset.
+
+![The timeline of a pad](assets/timeline.png)
+
+- **Start and end.** Drag the two handles to choose the part the pad plays; a
+  pad set to Loop goes round between them. **Whole file** puts them back. The
+  mouse wheel zooms in on the pointer for an exact cut, and the bar underneath
+  moves along the file.
+- **Cue points.** Double-click the waveform to add one, up to eight on a pad.
+  Press its number and the pad plays from there. Drag its line to move it, and
+  right-click it to remove it. While the pad is playing, **Add cue** marks the
+  spot you are hearing. A click on the pad itself always plays from the start
+  handle.
+- **Brake.** With it on, the pad's Stop slows the sound to a standstill over
+  about a second, like a turntable switched off. A second press cuts it short.
+  STOP ALL is immediate whatever the pad is set to.
+
 ## Presets
 
 `File > Save` writes a `.fmpreset` file: your pages, your pads, their titles,
-colours, gains and loop flags. The audio itself is never copied; a preset
-points at your own library.
+colours, gains, loop flags, trims and cue points. The audio itself is never
+copied; a preset points at your own library.
 
 Each pad remembers both where its file is and where it sits relative to the
 preset, so moving a preset together with its audio folder keeps everything
@@ -128,8 +150,8 @@ enough that a long bed is ready moments after its page appears.
 A pad set to **Loop** comes round without a gap. MP3 needs one thing for that:
 an encoder pads every MP3 with a little silence at both ends, and the encoders
 of the LAME family - most of them - write down how much, so it can be left out.
-An MP3 from an encoder that does not will loop with a short gap; use WAV or
-FLAC for that loop instead.
+An MP3 from an encoder that does not will loop with a short gap: trim the
+silence off in the pad's timeline, or use WAV or FLAC for that loop.
 
 **Settings** picks the output device and has a test tone for checking the
 routing before you start. It also holds **Colours** - dark or light, switched

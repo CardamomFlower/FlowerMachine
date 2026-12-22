@@ -71,10 +71,32 @@ namespace flowermachine
         void setColour (int cartId, juce::Colour);           // transparent = none
         void setGainDb (int cartId, float gainDb);
         void setLoop (int cartId, bool shouldLoop);
+        void setBrake (int cartId, bool shouldBrake);
+
+        /** The part of the file the pad plays, in seconds; 0 for either end that is the file's
+            own. */
+        void setRegion (int cartId, double startSeconds, double endSeconds);
+
+        /** Seconds from the beginning of the file, in any order; MAX_CUES at most are kept. */
+        void setCues (int cartId, std::vector<double> cues);
+
+        /** A cart for whoever has to keep hold of one: ids are positions and change when a pad
+            or a page is moved, this does not. find() gives the id it has now, or -1 once it has
+            been cleared or its page or preset has gone. */
+        using CartHandle = juce::ValueTree;
+        CartHandle getHandle (int cartId) const { return cartTree (cartId); }
+        int find (const CartHandle& cart) const { return locate (cart); }
+
+        /** The decoded audio of a resident cart, null for any other. */
+        SamplePtr getSample (int cartId) const;
 
         //==============================================================================
         // Playback
         void trigger (int cartId);      // play, or restart if it is already playing
+
+        /** The same, beginning at a place in the file. Nothing plays from past the end of what
+            the pad plays. */
+        void triggerFrom (int cartId, double seconds);
         void stop (int cartId);
         void stopAll();
 
@@ -127,7 +149,7 @@ namespace flowermachine
         /** @returns true when the play command actually reached the FIFO. False means nothing
                      was queued - no device, the cart not ready, or the FIFO full - and the
                      caller must not wait for a sound that is never coming. */
-        bool triggerInternal (int cartId, bool ignoreLoop);
+        bool triggerInternal (int cartId, bool ignoreLoop, double fromSeconds = -1.0);
         void startSequenceStep();
         void advanceSequence();
         void removeFromSequence (int cartId);
@@ -143,7 +165,7 @@ namespace flowermachine
 
         /** Renumbers every cart the way `change` (swapCarts or movePage) says, after the model
             has been edited: status, resident audio, engine slots, and - when the command was not
-            delivered to the engine - gain and loop. A cart still decoding whose id changes is
+            delivered to the engine - its settings there. A cart still decoding whose id changes is
             asked for again under its new one. */
         void followLayoutChange (const Command& change, bool delivered);
         /** @param resolveTheFile  re-run Preset::resolveFile, which stats the disk. Only worth
@@ -151,8 +173,8 @@ namespace flowermachine
                                    otherwise stat the library once per 0.5 dB step. */
         void syncCartFromModel (int cartId, const juce::ValueTree& cart, bool resolveTheFile);
 
-        /** Writes the cart's gain and loop flag from the status table to the engine, unless a
-            queued move has yet to be applied (the timer writes them all once it has). */
+        /** Writes the cart's gain, loop, brake and region from the status table to the engine,
+            unless a queued move has yet to be applied (the timer writes them all once it has). */
         void writeEngineSettings (int cartId);
         void loadCart (int cartId);
 
@@ -201,7 +223,7 @@ namespace flowermachine
         int stepTicks = 0;                // timer ticks spent waiting for this step to start
 
         juce::uint32 layoutChangesQueued = 0;   // swapCarts / movePage commands sent to the engine
-        juce::uint32 layoutChangesSynced = 0;   // of those, how many gain and loop have been rewritten after
+        juce::uint32 layoutChangesSynced = 0;   // of those, how many the settings have been rewritten after
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Controller)
     };

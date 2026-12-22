@@ -272,6 +272,15 @@ CartButton::CartButton (int cellIndex, Controller& controllerToUse, const CartEn
     gainSlider.setPopupDisplayEnabled (true, false, nullptr);
     gainSlider.onValueChange = [this] { controller.setGainDb (cartId, (float) gainSlider.getValue()); };
 
+    // The wheel belongs to nothing on the board: brushed over a knob on the way somewhere else it
+    // would change the level of whatever is on air.
+    gainSlider.setScrollWheelEnabled (false);
+
+    // A button that has the keyboard is pressed again by Return. On the board only the mouse
+    // works the pads, and the keys go to the window.
+    stopButton.setWantsKeyboardFocus (false);
+    loopButton.setWantsKeyboardFocus (false);
+
     applyPaletteColours();
 }
 
@@ -318,21 +327,23 @@ void CartButton::refresh()
 
     if (status.state == CartState::ready)
     {
+        const auto region = status.getRegion();
+
         if (nowPlaying)
         {
-            const auto length = engine.getLengthFrames (cartId);
-            const auto position = juce::jlimit ((juce::int64) 0, length, engine.getPlayheadFrames (cartId));
             const double rate = engine.getSampleRate();
 
-            if (length > 0 && rate > 0.0)
+            if (rate > 0.0 && region.length() > 0.0)
             {
-                newProgress = (float) position / (float) length;
-                newTime = "-" + formatTime ((double) (length - position) / rate);
+                // Started from a cue point it can be ahead of the region, and still on its way in.
+                const double position = (double) engine.getPlayheadFrames (cartId) / rate;
+                newProgress = (float) juce::jlimit (0.0, 1.0, (position - region.start) / region.length());
+                newTime = "-" + formatTime (region.end - position);
             }
         }
         else
         {
-            newTime = formatTime (status.durationSeconds);
+            newTime = formatTime (region.length());
         }
     }
 
@@ -344,6 +355,7 @@ void CartButton::refresh()
         gainSlider.setValue (status.gainDb, juce::dontSendNotification);
 
     const int nowQueued = controller.sequencePositionOf (cartId);
+    const auto newTooltip = tooltipFor (status);
 
     const bool changed = state != status.state
                       || title != status.title
@@ -351,6 +363,7 @@ void CartButton::refresh()
                       || playing != nowPlaying
                       || queuePosition != nowQueued
                       || timeText != newTime
+                      || tooltipText != newTooltip
                       || std::abs (progress - newProgress) > 0.002f;
 
     if (! changed)
@@ -372,10 +385,10 @@ void CartButton::refresh()
         A missing or failed cart still says why - the reason is the only place the
         operator can tell a rejected length from an unsupported codec.
     */
-    if (const auto text = tooltipFor (status); text != tooltipText)
+    if (tooltipText != newTooltip)
     {
-        tooltipText = text;
-        setTooltip (text);
+        tooltipText = newTooltip;
+        setTooltip (newTooltip);
     }
 
     state = status.state;
@@ -509,6 +522,7 @@ void CartButton::showMenu()
     menu.addItem (1, "Assign file...");
     menu.addItem (2, "Rename...", assigned);
     menu.addItem (3, "Colour...", assigned);
+    menu.addItem (8, "Timeline...", ready);
     menu.addItem (4, "Relocate...", broken);
     menu.addSeparator();
     menu.addItem (5, "Clear", assigned);
@@ -528,6 +542,10 @@ void CartButton::showMenu()
                                 case 5: safe->controller.clearCart (safe->cartId); break;
                                 case 6: safe->controller.playSequence (safe->cartId, Controller::Sequence::row); break;
                                 case 7: safe->controller.playSequence (safe->cartId, Controller::Sequence::column); break;
+                                case 8:
+                                    if (safe->onTimelineRequested != nullptr)
+                                        safe->onTimelineRequested (safe->cartId);
+                                    break;
                                 default: break;
                             }
                         });
@@ -594,7 +612,7 @@ void CartButton::chooseColour()
                 recentColours::remember (safe->settings, chosen);
         });
 
-    juce::CallOutBox::launchAsynchronously (std::move (popup), getScreenBounds(), nullptr);
+    dialogs::stopOnEscape (juce::CallOutBox::launchAsynchronously (std::move (popup), getScreenBounds(), nullptr));
 }
 
 //==============================================================================

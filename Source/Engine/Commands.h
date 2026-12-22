@@ -8,8 +8,8 @@
 
 namespace flowermachine
 {
-    /*  Message thread -> audio thread. Gain and loop
-        travel as per-cart atomics instead, so these are the only commands.
+    /*  Message thread -> audio thread. A cart's settings - gain, loop, brake, the part of the
+        file it plays - travel as per-cart atomics instead, so these are the only commands.
 
         swapCarts and movePage follow a change of layout: a cart id is its page and cell, so
         moving a pad or a page gives carts new ids, and whatever is sounding has to be told
@@ -17,7 +17,7 @@ namespace flowermachine
     */
     struct Command
     {
-        enum class Type : juce::uint8 { play, stop, stopAll, flushAll, swapCarts, movePage };
+        enum class Type : juce::uint8 { play, stop, stopAll, swapCarts, movePage };
 
         Type type = Type::stopAll;
         juce::uint16 cartId = 0;
@@ -29,6 +29,10 @@ namespace flowermachine
         /** swapCarts: the cart that trades places with cartId.
             movePage: cartId is the index of the page that moves and this is where it goes. */
         juce::uint16 target = 0;
+
+        /** play only: where in the file to begin, in seconds. Negative means where the cart
+            itself begins. */
+        double fromSeconds = -1.0;
     };
 
     /** The index a page ends up at when the page at `from` is moved to `to`: the pages in

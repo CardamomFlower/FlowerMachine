@@ -37,7 +37,8 @@ namespace flowermachine
             controller must not queue play commands that would all fire at once later. */
         bool hasOutputDevice() const noexcept { return deviceManager.getCurrentAudioDevice() != nullptr; }
 
-        /** The rate the callback runs at, 0 while no device is open. */
+        /** The rate the callback runs at: 0 until a device has been opened, and the last one's
+            rate after it has gone. */
         double getSampleRate() const noexcept { return cartEngine.getSampleRate(); }
 
         /** "WASAPI - Speakers (Realtek) - 48.0 kHz - 480 samples", or why there is no output. */

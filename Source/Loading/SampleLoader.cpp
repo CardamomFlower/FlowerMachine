@@ -1,5 +1,8 @@
 #include "SampleLoader.h"
 
+#include <exception>
+#include <new>
+
 #include "Mp3Layout.h"
 #include "Resampler.h"
 
@@ -33,7 +36,21 @@ public:
         Result result;
         result.cartId = cartId;
         result.generation = generation;
-        result.sample = decode (result.error);
+
+        // An exception that left this function would be swallowed by the pool, no result would
+        // ever arrive and the pad would say "loading" until the program was closed.
+        try
+        {
+            result.sample = decode (result.error);
+        }
+        catch (const std::bad_alloc&)
+        {
+            result.error = "Not enough memory";
+        }
+        catch (const std::exception&)
+        {
+            result.error = "Read failed";
+        }
 
         if (cancelled())
             return jobHasFinished;
@@ -127,6 +144,12 @@ private:
             return nullptr;
         }
 
+        if (reader->sampleRate > MAX_SOURCE_SAMPLE_RATE)
+        {
+            error = "Damaged file: impossible sample rate";
+            return nullptr;
+        }
+
         // Which of the decoded frames are the file's audio: all of them, except in an MP3,
         // whose encoder delay and padding are measured and left out so a loop has no gap.
         juce::int64 skipFrames = 0;
@@ -184,6 +207,7 @@ private:
             }
 
             data->lengthFrames = sourceFrames;
+            measurePeaks (*data);
             return data;
         }
 
@@ -213,7 +237,26 @@ private:
         }
 
         data->lengthFrames = data->audio.getNumSamples();
+        measurePeaks (*data);
         return data;
+    }
+
+    static void measurePeaks (SampleData& data)
+    {
+        const int numFrames = (int) data.lengthFrames;
+        data.peaks.resize ((size_t) ((numFrames + PEAK_BLOCK_FRAMES - 1) / PEAK_BLOCK_FRAMES));
+
+        for (size_t block = 0; block < data.peaks.size(); ++block)
+        {
+            const int start = (int) block * PEAK_BLOCK_FRAMES;
+            const int length = juce::jmin (PEAK_BLOCK_FRAMES, numFrames - start);
+            auto range = data.audio.findMinMax (0, start, length);
+
+            for (int channel = 1; channel < data.audio.getNumChannels(); ++channel)
+                range = range.getUnionWith (data.audio.findMinMax (channel, start, length));
+
+            data.peaks[block] = { range.getStart(), range.getEnd() };
+        }
     }
 
     juce::WeakReference<SampleLoader> owner;

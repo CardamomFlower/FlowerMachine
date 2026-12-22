@@ -56,7 +56,7 @@ MainComponent::MainComponent (Controller& controllerToUse, AudioEngine& engineTo
     editButton.onClick = [this] { setEditMode (editButton.getToggleState()); };
 
     addAndMakeVisible (settingsButton);
-    settingsButton.onClick = [this] { SettingsComponent::show (this, engine, settings); };
+    settingsButton.onClick = [this] { SettingsComponent::show (this, engine, settings, *this); };
 
     addAndMakeVisible (stopAllButton);
     stopAllButton.onClick = [this] { controller.stopAll(); };
@@ -88,6 +88,16 @@ MainComponent::MainComponent (Controller& controllerToUse, AudioEngine& engineTo
     addPageButton.onClick = [this] { addPage(); };
 
     addAndMakeVisible (grid);
+    grid.onTimelineRequested = [this] (int cartId) { showTimeline (cartId); };
+
+    // JUCE presses a button again on Return for as long as it has the keyboard, and it has it
+    // from the moment it is clicked. The keys here are the shortcuts and nothing else.
+    for (auto* button : { &fileButton, &editButton, &settingsButton, &stopAllButton,
+                          &scrollLeftButton, &scrollRightButton, &addPageButton })
+        button->setWantsKeyboardFocus (false);
+
+    dialogs::setEscapeHandler ([this] { controller.stopAll(); });
+    juce::Desktop::getInstance().addGlobalMouseListener (&blockedStopAll);
 
     addAndMakeVisible (statusLabel);
     statusLabel.setFont (palette::font (12.0f));
@@ -132,6 +142,9 @@ MainComponent::~MainComponent()
 {
     if (auto* parent = getParentComponent())
         parent->removeKeyListener (this);
+
+    juce::Desktop::getInstance().removeGlobalMouseListener (&blockedStopAll);
+    dialogs::setEscapeHandler (nullptr);
 
     controller.onPagesChanged = nullptr;
     controller.onDocumentChanged = nullptr;
@@ -263,6 +276,13 @@ void MainComponent::dragOperationEnded (const juce::DragAndDropTarget::SourceDet
         controller.stopAll();
 }
 
+void MainComponent::BlockedStopAll::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.eventComponent == &owner.stopAllButton && e.mods.isLeftButtonDown()
+        && owner.stopAllButton.isCurrentlyBlockedByAnotherModalComponent())
+        owner.controller.stopAll();
+}
+
 //==============================================================================
 void MainComponent::showFileMenu()
 {
@@ -336,6 +356,19 @@ void MainComponent::openPresetFile (const juce::File& file)
     if (! file.existsAsFile())
         return;
 
+    // This one comes from outside, so it can arrive with a prompt open that names a pad or a
+    // page of the present preset. Opening now would leave its answer to land on whatever has
+    // that place in the new one: it waits for the prompt to be dealt with.
+    if (juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0)
+    {
+        juce::Timer::callAfterDelay (250, [safe = juce::Component::SafePointer<MainComponent> (this), file]
+        {
+            if (safe != nullptr)
+                safe->openPresetFile (file);
+        });
+        return;
+    }
+
     confirmDiscard ([safe = juce::Component::SafePointer<MainComponent> (this), file]
     {
         if (safe != nullptr)
@@ -353,26 +386,30 @@ void MainComponent::openFile (const juce::File& file)
         dialogs::showError ("Could not open preset", file.getFileName() + ": " + error);
 }
 
-void MainComponent::save (std::function<void()> then)
+void MainComponent::save (std::function<void()> then, std::function<void()> otherwise)
 {
     const auto file = controller.getPresetFile();
 
     if (file == juce::File())
     {
-        saveAs (std::move (then));
+        saveAs (std::move (then), std::move (otherwise));
         return;
     }
 
-    writePreset (file, std::move (then));
+    writePreset (file, std::move (then), std::move (otherwise));
 }
 
-void MainComponent::writePreset (const juce::File& file, std::function<void()> then)
+void MainComponent::writePreset (const juce::File& file, std::function<void()> then, std::function<void()> otherwise)
 {
     juce::String error;
 
     if (! controller.savePreset (file, error))
     {
         dialogs::showError ("Could not save preset", error);
+
+        if (otherwise != nullptr)
+            otherwise();
+
         return;
     }
 
@@ -382,7 +419,7 @@ void MainComponent::writePreset (const juce::File& file, std::function<void()> t
         then();
 }
 
-void MainComponent::saveAs (std::function<void()> then)
+void MainComponent::saveAs (std::function<void()> then, std::function<void()> otherwise)
 {
     const auto current = controller.getPresetFile();
     juce::File start;
@@ -400,12 +437,17 @@ void MainComponent::saveAs (std::function<void()> then)
     chooser = std::make_unique<juce::FileChooser> ("Save preset", start, Preset::fileWildcard);
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                               | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [safe = juce::Component::SafePointer<MainComponent> (this), then] (const juce::FileChooser& fc)
+                          [safe = juce::Component::SafePointer<MainComponent> (this), then, otherwise] (const juce::FileChooser& fc)
                           {
                               auto file = fc.getResult();
 
                               if (safe == nullptr || file == juce::File())
+                              {
+                                  if (otherwise != nullptr)
+                                      otherwise();
+
                                   return;
+                              }
 
                               if (! file.hasFileExtension (Preset::fileExtension))
                               {
@@ -420,16 +462,17 @@ void MainComponent::saveAs (std::function<void()> then)
                                       dialogs::confirm ("Overwrite preset",
                                                         file.getFileName() + " already exists. Replace it?",
                                                         "Replace",
-                                                        [safe, file, then]
+                                                        [safe, file, then, otherwise]
                                                         {
                                                             if (safe != nullptr)
-                                                                safe->writePreset (file, then);
-                                                        });
+                                                                safe->writePreset (file, then, otherwise);
+                                                        },
+                                                        otherwise);
                                       return;
                                   }
                               }
 
-                              safe->writePreset (file, then);
+                              safe->writePreset (file, then, otherwise);
                           });
 }
 
@@ -455,7 +498,7 @@ void MainComponent::confirmDiscard (std::function<void()> proceed, std::function
                                  }
 
                                  if (choice == dialogs::SaveChoice::save)
-                                     safe->save (proceed);
+                                     safe->save (proceed, giveUp);
                                  else if (choice == dialogs::SaveChoice::discard && proceed != nullptr)
                                      proceed();
                                  else
@@ -532,6 +575,30 @@ void MainComponent::fillPage (int page)
                               if (safe->controller.fillPageFromFolder (page, folder) == 0)
                                   dialogs::showInfo ("Fill page", "Nothing assigned: the page has no empty cells, or the folder has no audio files.");
                           });
+}
+
+void MainComponent::showTimeline (int cartId)
+{
+    if (timelineWindow != nullptr)
+    {
+        timelineWindow->show (cartId);
+        return;
+    }
+
+    timelineWindow = std::make_unique<TimelineWindow> (controller, engine.getCartEngine(), settings, *this);
+    timelineWindow->addKeyListener (this);
+
+    // Closed from inside its own button or timer, so it goes once that call has returned.
+    timelineWindow->onClosed = [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (safe != nullptr)
+                safe->timelineWindow = nullptr;
+        });
+    };
+
+    timelineWindow->show (cartId);
 }
 
 //==============================================================================

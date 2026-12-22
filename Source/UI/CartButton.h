@@ -2,81 +2,16 @@
 
 #include <JuceHeader.h>
 
+#include <functional>
 #include <memory>
 
 #include "../Control/Controller.h"
 #include "../Engine/CartEngine.h"
 #include "../Model/CartStatus.h"
+#include "PopupAwareControl.h"
 
 namespace flowermachine
 {
-    /*  One cart: a play
-        area (colour band, title, time, progress) plus three child controls -
-        STOP, LOOP, Gain. The children take their own clicks; only the play area
-        triggers. Right-click opens the cart menu.
-    */
-    /*  The strip controls sit over the bottom third of every ready cart, and JUCE acts on a
-        right-click like any other: a right-press on LOOP would toggle the loop flag and edit
-        the preset, a right-drag on the knob would change the gain. The whole cart belongs to
-        the context menu, so these two hand a popup-menu press back to the cart and never let
-        the base class see it.
-    */
-    template <typename Base>
-    class PopupAwareControl : public Base
-    {
-    public:
-        using Base::Base;
-
-        std::function<void()> onPopupMenu;
-
-        void mouseDown (const juce::MouseEvent& e) override
-        {
-            popupPressed = e.mods.isPopupMenu();
-
-            if (popupPressed)
-            {
-                if (onPopupMenu != nullptr)
-                    onPopupMenu();
-
-                return;
-            }
-
-            Base::mouseDown (e);
-        }
-
-        void mouseDrag (const juce::MouseEvent& e) override
-        {
-            if (! popupPressed)
-                Base::mouseDrag (e);
-        }
-
-        /*  The tooltip window asks whatever sits innermost under the pointer and never walks up
-            to the parent, so without this the bottom third of a pad - Stop, Loop, the knob -
-            would answer for the whole pad and say nothing. One override covers all three.
-        */
-        juce::String getTooltip() override
-        {
-            if (auto* parentClient = dynamic_cast<juce::TooltipClient*> (Base::getParentComponent()))
-                return parentClient->getTooltip();
-
-            return Base::getTooltip();
-        }
-
-        void mouseUp (const juce::MouseEvent& e) override
-        {
-            if (popupPressed)
-            {
-                popupPressed = false;
-                return;
-            }
-
-            Base::mouseUp (e);
-        }
-
-    private:
-        bool popupPressed = false;
-    };
-
     /*  Stop and Loop as drawn marks rather than words.
 
         Words have a floor a small button cannot pay: at the minimum window size the strip gives
@@ -100,6 +35,11 @@ namespace flowermachine
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StripButton)
     };
 
+    /*  One cart: a play
+        area (colour band, title, time, progress) plus three child controls -
+        STOP, LOOP, Gain. The children take their own clicks; only the play area
+        triggers. Right-click opens the cart menu.
+    */
     class CartButton : public juce::Component,
                        public juce::SettableTooltipClient
     {
@@ -112,6 +52,9 @@ namespace flowermachine
         /** Edit layout: the play area no longer plays, it picks the pad up to be dragged to
             another cell. Stop, Loop and the knob work as always. */
         void setEditMode (bool shouldEdit);
+
+        /** Asked for from the pad's menu; the window it opens belongs to the main one. */
+        std::function<void (int cartId)> onTimelineRequested;
 
         /** Polls status and engine atomics; repaints only when something visible changed. */
         void refresh();

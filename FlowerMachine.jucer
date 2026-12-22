@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <JUCERPROJECT id="Flwr01" name="FlowerMachine" projectType="guiapp" useAppConfig="0"
-              addUsingNamespaceToJuceHeader="0" jucerFormatVersion="1" version="0.5.0"
+              addUsingNamespaceToJuceHeader="0" jucerFormatVersion="1" version="0.6.0"
               companyName="CardamomFlower" companyCopyright="(C) 2026 CardamomFlower"
               companyWebsite="www.cardamomflower.dev" bundleIdentifier="dev.cardamomflower.flowermachine"
               cppLanguageStandard="17">
@@ -19,6 +19,7 @@
         <FILE id="FmSdaH" name="SampleData.h" compile="0" resource="0" file="Source/Engine/SampleData.h"/>
         <FILE id="FmSslH" name="SampleSlot.h" compile="0" resource="0" file="Source/Engine/SampleSlot.h"/>
         <FILE id="FmCmdH" name="Commands.h" compile="0" resource="0" file="Source/Engine/Commands.h"/>
+        <FILE id="FmPrgH" name="PlayRegion.h" compile="0" resource="0" file="Source/Engine/PlayRegion.h"/>
         <FILE id="FmCeH" name="CartEngine.h" compile="0" resource="0" file="Source/Engine/CartEngine.h"/>
         <FILE id="FmCeC" name="CartEngine.cpp" compile="1" resource="0" file="Source/Engine/CartEngine.cpp"/>
         <FILE id="FmAeH" name="AudioEngine.h" compile="0" resource="0" file="Source/Engine/AudioEngine.h"/>
@@ -47,6 +48,13 @@
         <FILE id="FmCgC" name="CartGrid.cpp" compile="1" resource="0" file="Source/UI/CartGrid.cpp"/>
         <FILE id="FmCbH" name="CartButton.h" compile="0" resource="0" file="Source/UI/CartButton.h"/>
         <FILE id="FmCbC" name="CartButton.cpp" compile="1" resource="0" file="Source/UI/CartButton.cpp"/>
+        <FILE id="FmPaH" name="PopupAwareControl.h" compile="0" resource="0" file="Source/UI/PopupAwareControl.h"/>
+        <FILE id="FmTvH" name="TimelineView.h" compile="0" resource="0" file="Source/UI/TimelineView.h"/>
+        <FILE id="FmTvC" name="TimelineView.cpp" compile="1" resource="0" file="Source/UI/TimelineView.cpp"/>
+        <FILE id="FmTwH" name="TimelineWindow.h" compile="0" resource="0" file="Source/UI/TimelineWindow.h"/>
+        <FILE id="FmTwC" name="TimelineWindow.cpp" compile="1" resource="0" file="Source/UI/TimelineWindow.cpp"/>
+        <FILE id="FmWoH" name="WindowOwner.h" compile="0" resource="0" file="Source/UI/WindowOwner.h"/>
+        <FILE id="FmWoC" name="WindowOwner.cpp" compile="1" resource="0" file="Source/UI/WindowOwner.cpp"/>
         <FILE id="FmSdH" name="SettingsDialog.h" compile="0" resource="0" file="Source/UI/SettingsDialog.h"/>
         <FILE id="FmSdC" name="SettingsDialog.cpp" compile="1" resource="0" file="Source/UI/SettingsDialog.cpp"/>
         <FILE id="FmPlH" name="Palette.h" compile="0" resource="0" file="Source/UI/Palette.h"/>

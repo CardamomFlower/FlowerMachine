@@ -31,9 +31,6 @@ namespace flowerinstall::registry
     /** The ProgID used up to 0.3.0, cleared on install as well as on uninstall. */
     void removeLegacyProgId();
 
-    /** True when this machine already has FlowerMachine registered for this user. */
-    bool isInstalled();
-
     /** Where a previous run installed to, or File() if there is no record. */
     juce::File previousInstallFolder();
 }

@@ -29,7 +29,10 @@ namespace
     {
     public:
         PageTabButton (const juce::String& name, juce::TabbedButtonBar& bar)
-            : juce::TabBarButton (name, bar) {}
+            : juce::TabBarButton (name, bar)
+        {
+            setWantsKeyboardFocus (false);   // or Return would press the last tab clicked again
+        }
 
         void setOverlap (int pixels) { overlapPixels = pixels; }
 

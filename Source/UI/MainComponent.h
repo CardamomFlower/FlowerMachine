@@ -10,6 +10,7 @@
 #include "CartGrid.h"
 #include "PageStrip.h"
 #include "Renderer.h"
+#include "TimelineWindow.h"
 
 namespace flowermachine
 {
@@ -45,10 +46,11 @@ namespace flowermachine
         bool keyPressed (const juce::KeyPress&) override;
         bool keyPressed (const juce::KeyPress&, juce::Component* originatingComponent) override;
 
-        /** Deals with unsaved changes (save / discard) and then runs `proceed`; nothing on cancel. */
-        /** @param proceed   run when the operator saves or discards.
-            @param cancelled run when they back out, so the caller can let go of any state it
-                             took while the prompt was up. */
+        /** Deals with unsaved changes, then runs exactly one of the two.
+            @param proceed   run when the operator has saved or discarded.
+            @param cancelled run when they back out at any point - the prompt, the file chooser
+                             behind Save, the overwrite question - or the file cannot be
+                             written, so the caller can let go of any state it took. */
         void requestClose (std::function<void()> proceed, std::function<void()> cancelled = nullptr);
 
         /** Writes the preset name into the window caption. Public because the caption can
@@ -67,8 +69,12 @@ namespace flowermachine
         void newPreset();
         void openPreset();
         void openFile (const juce::File&);
-        void save (std::function<void()> then = nullptr);
-        void saveAs (std::function<void()> then = nullptr);
+
+        // Each runs `then` once the preset is on disk, or `otherwise` when it did not get there.
+        void save (std::function<void()> then = nullptr, std::function<void()> otherwise = nullptr);
+        void saveAs (std::function<void()> then = nullptr, std::function<void()> otherwise = nullptr);
+        void writePreset (const juce::File&, std::function<void()> then, std::function<void()> otherwise);
+
         void confirmDiscard (std::function<void()> proceed, std::function<void()> cancelled = nullptr);
         void rememberPreset (const juce::File&);
 
@@ -81,7 +87,18 @@ namespace flowermachine
 
         void rebuildPages();
         void updateStatus();
-        void writePreset (const juce::File&, std::function<void()> then);
+        void showTimeline (int cartId);
+
+        /*  STOP ALL while a prompt, a menu or a file chooser has everything else blocked. The
+            click never reaches the button then, but the desktop still reports where it landed.
+        */
+        struct BlockedStopAll : public juce::MouseListener
+        {
+            explicit BlockedStopAll (MainComponent& ownerToUse) : owner (ownerToUse) {}
+            void mouseDown (const juce::MouseEvent&) override;
+
+            MainComponent& owner;
+        };
 
         Controller& controller;
         AudioEngine& engine;
@@ -103,6 +120,8 @@ namespace flowermachine
         juce::Rectangle<int> tabRowBounds;   // for the underline in paint()
         juce::TooltipWindow tooltipWindow { this, TOOLTIP_DELAY_MS };
         renderer::Enforcer rendererEnforcer { settings };
+        BlockedStopAll blockedStopAll { *this };
+        std::unique_ptr<TimelineWindow> timelineWindow;   // one at a time, null while closed
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
     };

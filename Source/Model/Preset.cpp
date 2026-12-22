@@ -1,5 +1,8 @@
 #include "Preset.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "../Constants.h"
 #include "Ids.h"
 
@@ -149,13 +152,49 @@ juce::File Preset::resolveFile (const juce::ValueTree& cart, const juce::File& p
     return absolute;
 }
 
+std::vector<double> Preset::cuesOf (const juce::ValueTree& cart)
+{
+    std::vector<double> cues;
+
+    for (const auto& token : juce::StringArray::fromTokens (cart[ids::cues].toString(), " ", {}))
+        if (const double at = token.getDoubleValue(); token.isNotEmpty() && std::isfinite (at) && at >= 0.0)
+            cues.push_back (at);
+
+    std::sort (cues.begin(), cues.end());
+    cues.resize (juce::jmin (cues.size(), (size_t) MAX_CUES));
+    return cues;
+}
+
+void Preset::setCues (juce::ValueTree cart, std::vector<double> cues)
+{
+    std::sort (cues.begin(), cues.end());
+    juce::StringArray tokens;
+
+    for (const auto at : cues)
+        if (tokens.size() < MAX_CUES)
+            tokens.add (juce::String (juce::jmax (0.0, at), 5));
+
+    if (tokens.isEmpty())
+        cart.removeProperty (ids::cues, nullptr);
+    else
+        cart.setProperty (ids::cues, tokens.joinIntoString (" "), nullptr);
+}
+
 void Preset::setCartFile (juce::ValueTree cart, const juce::File& file, const juce::File& presetFile, bool keepTitle)
 {
+    const bool anotherSound = ! keepTitle && resolveFile (cart, presetFile) != file;
+
     cart.setProperty (ids::path, file.getFullPathName(), nullptr);
     cart.setProperty (ids::relPath,
                       presetFile != juce::File() ? file.getRelativePathFrom (presetFile.getParentDirectory())
                                                  : juce::String(),
                       nullptr);
+
+    // After the path, so that whoever is listening has let go of the old file by now: a pad that
+    // is sounding must not have its trim taken away from under it.
+    if (anotherSound)
+        for (const auto& property : { ids::startSec, ids::endSec, ids::cues })
+            cart.removeProperty (property, nullptr);
 
     if (! keepTitle || cart[ids::title].toString().isEmpty())
         cart.setProperty (ids::title, file.getFileNameWithoutExtension(), nullptr);
@@ -209,6 +248,17 @@ std::unique_ptr<Preset> Preset::load (const juce::File& file, juce::String& erro
 
     std::unique_ptr<Preset> preset (new Preset (tree));
 
+    // Two carts in one cell can only come from a file edited by hand. Every lookup finds the
+    // first, so the others go: left in, they would lend it their gain, colour and title.
+    for (int page = 0; page < preset->getNumPages(); ++page)
+    {
+        auto pageTree = preset->getPage (page);
+
+        for (int i = pageTree.getNumChildren(); --i >= 0;)
+            if (const auto child = pageTree.getChild (i); child.hasType (ids::Cart) && preset->getCart (page, cellOf (child)) != child)
+                pageTree.removeChild (i, nullptr);
+    }
+
     if (preset->getNumPages() == 0)
         preset->addPage ("Page 1");
 
@@ -219,7 +269,11 @@ bool Preset::save (const juce::File& destination, const juce::File& currentFile,
 {
     const auto folder = destination.getParentDirectory();
 
-    for (auto page : state)
+    // Rebased on a copy, and taken over only once it is on disk: a save that fails must not
+    // leave the open preset with paths relative to a folder it never reached.
+    auto written = state.createCopy();
+
+    for (auto page : written)
     {
         for (auto cart : page)
         {
@@ -233,22 +287,39 @@ bool Preset::save (const juce::File& destination, const juce::File& currentFile,
             const auto resolved = resolveFile (cart, currentFile);
 
             if (! resolved.existsAsFile())
-                continue;   // a missing cart keeps its original hints for a later Relocate
+            {
+                // A missing cart keeps both hints for a later Relocate. The relative one is
+                // still pointed at the same place from the folder the preset is going to, or
+                // the file would be found by the original and not by the copy once it is back.
+                if (const auto relative = cart[ids::relPath].toString(); relative.isNotEmpty() && currentFile != juce::File())
+                    cart.setProperty (ids::relPath,
+                                      currentFile.getParentDirectory().getChildFile (relative).getRelativePathFrom (folder),
+                                      nullptr);
+
+                continue;
+            }
 
             cart.setProperty (ids::path, resolved.getFullPathName(), nullptr);
             cart.setProperty (ids::relPath, resolved.getRelativePathFrom (folder), nullptr);
         }
     }
 
-    state.setProperty (ids::name, destination.getFileNameWithoutExtension(), nullptr);
+    written.setProperty (ids::name, destination.getFileNameWithoutExtension(), nullptr);
 
-    const auto xml = state.createXml();
+    const auto xml = written.createXml();
 
     if (xml == nullptr || ! xml->writeTo (destination))
     {
         error = "Could not write " + destination.getFullPathName();
         return false;
     }
+
+    // Property by property, never by replacing nodes: others hold on to a cart by its node.
+    state.copyPropertiesFrom (written, nullptr);
+
+    for (int page = 0; page < written.getNumChildren(); ++page)
+        for (int cart = 0; cart < written.getChild (page).getNumChildren(); ++cart)
+            state.getChild (page).getChild (cart).copyPropertiesFrom (written.getChild (page).getChild (cart), nullptr);
 
     return true;
 }

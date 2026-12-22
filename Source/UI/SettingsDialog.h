@@ -17,8 +17,10 @@ namespace flowermachine
         void paint (juce::Graphics&) override;
         void resized() override;
 
-        /** Opens the Settings window, or brings the open one to the front. */
-        static void show (juce::Component* parent, AudioEngine&, juce::PropertiesFile&);
+        /** Opens the Settings window, or brings the open one to the front. It blocks nothing:
+            the board and STOP ALL work while it is open.
+            @param shortcuts  gets the key presses, so Esc stops everything from here too. */
+        static void show (juce::Component* parent, AudioEngine&, juce::PropertiesFile&, juce::KeyListener& shortcuts);
 
         /** Closes it now if it is open. Must run before the AudioEngine is destroyed: the
             device selector deregisters itself from the device manager in its destructor,

@@ -108,11 +108,6 @@ void removeAll()
     removeLegacyProgId();
 }
 
-bool isInstalled()
-{
-    return Reg::valueExists (uninstallKey() + "\\InstallLocation");
-}
-
 juce::File previousInstallFolder()
 {
     const auto path = Reg::getValue (uninstallKey() + "\\InstallLocation");

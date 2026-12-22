@@ -4,13 +4,32 @@
 #include "FlowerLookAndFeel.h"
 #include "Palette.h"
 #include "Renderer.h"
+#include "WindowOwner.h"
 
 namespace flowermachine
 {
 
 namespace
 {
-    juce::Component::SafePointer<juce::DialogWindow> openDialog;   // one Settings window at a time
+    class SettingsWindow : public juce::DocumentWindow
+    {
+    public:
+        using juce::DocumentWindow::DocumentWindow;
+
+        void closeButtonPressed() override
+        {
+            // Not from inside the window's own button.
+            juce::MessageManager::callAsync ([] { SettingsComponent::closeIfOpen(); });
+        }
+
+        void lookAndFeelChanged() override
+        {
+            setBackgroundColour (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+            juce::DocumentWindow::lookAndFeelChanged();
+        }
+    };
+
+    juce::Component::SafePointer<SettingsWindow> openWindow;   // one Settings window at a time
 }
 
 SettingsComponent::SettingsComponent (AudioEngine& engineToUse, juce::PropertiesFile& settingsToUse)
@@ -99,34 +118,36 @@ void SettingsComponent::resized()
     aboutLabel.setBounds (r);
 }
 
-void SettingsComponent::show (juce::Component* parent, AudioEngine& engine, juce::PropertiesFile& settings)
+void SettingsComponent::show (juce::Component* parent, AudioEngine& engine, juce::PropertiesFile& settings,
+                              juce::KeyListener& shortcuts)
 {
-    if (openDialog != nullptr)
+    if (openWindow != nullptr)
     {
-        openDialog->toFront (true);
+        openWindow->toFront (true);
         return;
     }
 
-    juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (new SettingsComponent (engine, settings));
-    o.content->setSize (600, 620);
-    o.dialogTitle = "Settings";
-    o.dialogBackgroundColour = juce::Desktop::getInstance().getDefaultLookAndFeel()
-                                   .findColour (juce::ResizableWindow::backgroundColourId);
-    o.escapeKeyTriggersCloseButton = true;
-    o.useNativeTitleBar = true;
-    o.resizable = false;
-    o.componentToCentreAround = parent;
+    auto* content = new SettingsComponent (engine, settings);
+    content->setSize (600, 620);
 
-    openDialog = o.launchAsync();
+    openWindow = new SettingsWindow ("Settings",
+                                     juce::Desktop::getInstance().getDefaultLookAndFeel()
+                                         .findColour (juce::ResizableWindow::backgroundColourId),
+                                     juce::DocumentWindow::closeButton);
+    openWindow->setUsingNativeTitleBar (true);
+    openWindow->setContentOwned (content, true);
+    openWindow->setResizable (false, false);
+    openWindow->centreAroundComponent (parent, openWindow->getWidth(), openWindow->getHeight());
+    openWindow->addKeyListener (&shortcuts);
+    openWindow->setVisible (true);
 
-    if (openDialog != nullptr)
-        renderer::applyTo (*openDialog, renderer::effective (settings));
+    renderer::applyTo (*openWindow, renderer::effective (settings));
+    keepAbove (*openWindow, *parent);
 }
 
 void SettingsComponent::closeIfOpen()
 {
-    openDialog.deleteAndZero();
+    openWindow.deleteAndZero();
 }
 
 juce::String SettingsComponent::aboutText() const
